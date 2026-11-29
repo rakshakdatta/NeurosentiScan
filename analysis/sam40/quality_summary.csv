@@ -1,3 +1,3 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:9ec774bc31e642a302baefa5b8cbc8075f4ac13ff707eb2239c9b6516b4dd259
-size 272
+source,recordings,participants,non_finite,flat_channels,median_std_uv,worst_swing_uv,mean_large_swing_pct,recordings_with_large_swing
+filtered,480,40,0,0,6.978157515997414,80.8181737946275,0.0,0
+raw,480,40,0,0,47.63261593807448,2124.7446056357144,4.000089518229166,479

@@ -1,5 +1,3 @@
-"""Run a reproducible benchmark on the three-class EEG feature CSV."""
-
 import argparse
 import hashlib
 import json
@@ -50,7 +48,6 @@ def load_csv(path, group_column=None):
 
 
 def split_rows(features, labels, groups=None, seed=SEED):
-    """Split first and keep exact duplicate feature rows together."""
     fingerprints = pd.util.hash_pandas_object(features.replace(-0.0, 0.0), index=False)
     if groups is None and fingerprints.duplicated().any():
         groups = fingerprints
@@ -133,7 +130,6 @@ def train_neural(name, tf, X_train, y_train, X_val, y_val, epochs):
     x = layers.Dropout(0.25)(x)
     model = keras.Model(inputs, layers.Dense(len(LABELS), activation="softmax")(x))
     model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
-    # Explicit datasets keep thread usage bounded in CPU-only environments.
     options = tf.data.Options()
     options.threading.private_threadpool_size = 2
 
@@ -293,7 +289,7 @@ def run(args):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("csv", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--group-column", help="Column containing verified participant IDs")

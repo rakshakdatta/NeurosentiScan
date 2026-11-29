@@ -1,22 +1,15 @@
-"""Stage 2: clean the raw SAM 40 recordings and compare with the authors' version.
-
-Run from the repository root:  python scripts/clean_sam40.py
-Writes cleaned recordings to data/cleaned_data/ and a report to analysis/sam40_cleaning/.
-Raw data is only read. Each recording is cleaned on its own, so nothing is learned
-across participants.
-"""
 from pathlib import Path
 
 import numpy as np
 from scipy.io import loadmat, savemat
 from scipy.signal import butter, sosfiltfilt
 
-SAMPLING_RATE = 128        # Hz
-LOW_CUT, HIGH_CUT = 1, 45  # Hz: removes slow drift and high-frequency noise
-SPIKE_LIMIT = 100          # microvolts from the channel median
-SPIKE_PAD = 6              # samples (about 50 ms) also replaced on each side of a spike
-FLAT_STD = 0.5             # microvolts
-BAD_CHANNEL_SCORE = 5      # robust z-score of a channel's spread within one recording
+SAMPLING_RATE = 128
+LOW_CUT, HIGH_CUT = 1, 45
+SPIKE_LIMIT = 100
+SPIKE_PAD = 6
+FLAT_STD = 0.5
+BAD_CHANNEL_SCORE = 5
 
 RAW_DIR = Path("data/raw_data")
 CLEAN_DIR = Path("data/cleaned_data")
@@ -24,13 +17,11 @@ REPORT_DIR = Path("analysis/sam40_cleaning")
 
 
 def bandpass(signal):
-    """Zero-phase band-pass filter, applied along time for every channel."""
     sos = butter(4, (LOW_CUT, HIGH_CUT), btype="bandpass", fs=SAMPLING_RATE, output="sos")
     return sosfiltfilt(sos, signal - signal.mean(axis=1, keepdims=True), axis=1)
 
 
 def find_bad_channels(signal):
-    """Channels that are flat, or far noisier than the other channels."""
     spread = np.median(np.abs(signal - np.median(signal, axis=1, keepdims=True)), axis=1)
     log_spread = np.log(spread + 1e-12)
     middle = np.median(log_spread)
@@ -40,7 +31,6 @@ def find_bad_channels(signal):
 
 
 def replace_bad_channels(signal, bad):
-    """Replace each bad channel with the average of the good ones (a simple estimate)."""
     cleaned = signal.copy()
     if bad.any() and not bad.all():
         cleaned[bad] = signal[~bad].mean(axis=0)
@@ -48,7 +38,6 @@ def replace_bad_channels(signal, bad):
 
 
 def remove_spikes(signal):
-    """Replace large swings by a straight line between the surrounding samples."""
     cleaned = signal.copy()
     replaced = np.zeros(signal.shape, dtype=bool)
     time = np.arange(signal.shape[1])

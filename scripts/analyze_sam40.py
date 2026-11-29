@@ -1,8 +1,3 @@
-"""Stage 1: explore the SAM 40 recordings before cleaning or modelling.
-
-Run from the repository root:  python scripts/analyze_sam40.py
-It only reads data/ and writes tables and plots to analysis/sam40/.
-"""
 from pathlib import Path
 
 import matplotlib
@@ -18,10 +13,10 @@ from load_data import parse_filename
 
 SOURCES = {"raw": ("data/raw_data", "Data"), "filtered": ("data/filtered_data", "Clean_data")}
 OUTPUT = Path("analysis/sam40")
-SAMPLING_RATE = 128  # Hz, as published for SAM 40
+SAMPLING_RATE = 128
 BANDS = {"delta": (0.5, 4), "theta": (4, 8), "alpha": (8, 13), "beta": (13, 30), "gamma": (30, 45)}
-FLAT_STD = 0.5       # a channel that varies less than this (microvolts) is treated as flat
-LARGE_SWING = 100    # microvolts from the channel median, a common sign of an artifact
+FLAT_STD = 0.5
+LARGE_SWING = 100
 
 
 def channel_names():
@@ -30,7 +25,6 @@ def channel_names():
 
 
 def relative_band_power(signal):
-    """Share of 0.5-45 Hz power in each band, per channel."""
     freqs, psd = welch(signal, fs=SAMPLING_RATE, nperseg=2 * SAMPLING_RATE)
     total = psd[:, (freqs >= 0.5) & (freqs < 45)].sum(axis=1)
     shares = {band: psd[:, (freqs >= low) & (freqs < high)].sum(axis=1) / total
@@ -63,7 +57,6 @@ def analyse(source, location=None):
 
 
 def compare_classes(bands):
-    """Average each participant first, so one person counts once in the test."""
     per_person = bands.groupby(["source", "subject", "label"])[list(BANDS)].mean()
     rows = []
     for source in bands["source"].unique():

@@ -1,11 +1,3 @@
-"""Stage 5: classical models on the SAM 40 features.
-
-Run from the repository root:  python scripts/train_sam40_ml.py   (after features_sam40.py)
-Every model is scored twice with 5 folds:
-  random       windows are shuffled, so one person can be in training and testing
-  participant  each person is entirely in training or entirely in testing
-The gap between the two shows how much a random split flatters a model.
-"""
 import argparse
 import time
 from pathlib import Path
@@ -15,7 +7,7 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import StratifiedKFold
 
-try:  # imported as a package by the tests, or run directly as a script
+try:
     from scripts.benchmark import ML_MODELS, classical_model
     from scripts.features_sam40 import FOLDS, SEED, SOURCES, participant_folds
 except ImportError:
@@ -32,7 +24,6 @@ def make_model(name):
     if name == "lightgbm":
         from lightgbm import LGBMClassifier
         return LGBMClassifier(n_estimators=100, random_state=SEED, n_jobs=2, verbose=-1)
-    # Scaling and feature selection are inside these pipelines, so they fit on training rows only
     return classical_model(name)
 
 
@@ -43,7 +34,6 @@ def split(protocol, y, participants):
 
 
 def out_of_fold(name, protocol, X, y, participants):
-    """Predict every window with a model that did not train on that window."""
     predictions = np.full(len(y), -1)
     for train, test in split(protocol, y, participants):
         predictions[test] = make_model(name).fit(X[train], y[train]).predict(X[test])
@@ -76,11 +66,11 @@ def plot(metrics):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS)
     args = parser.parse_args()
     if "lightgbm" in args.models:
-        import lightgbm  # noqa: F401  fail now, not after training the other models
+        import lightgbm
 
     PREDICTION_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)

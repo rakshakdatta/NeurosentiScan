@@ -9,13 +9,11 @@ OUTPUT_X = './data/X_eeg.npy'
 OUTPUT_Y = './data/y_labels.npy'
 OUTPUT_SUBJECTS = './data/subject_ids.npy'
 
-# The task in the filename decides the label: 0 = relaxed, 1 = stress
 TASK_LABELS = {'Relax': 0, 'Arithmetic': 1, 'Mirror_image': 1, 'Stroop': 1}
 FILE_PATTERN = re.compile(r'^(?P<task>.+)_sub_(?P<subject>\d+)_trial\d+\.mat$')
 
 
 def parse_filename(name):
-    """Return (label, subject number) for a file such as Relax_sub_1_trial1.mat"""
     match = FILE_PATTERN.match(name)
     if match is None or match['task'] not in TASK_LABELS:
         raise ValueError(f"Unexpected filename: {name}")

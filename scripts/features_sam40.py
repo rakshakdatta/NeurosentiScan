@@ -1,10 +1,3 @@
-"""Stage 4: turn each window into features and fix the participant-held-out folds.
-
-Run from the repository root:  python scripts/features_sam40.py   (after window_sam40.py)
-Each feature is computed from one window alone, so extraction cannot leak.
-Anything learned from data (scaling, feature selection) belongs in prepare_fold,
-which fits on training rows only.
-"""
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +9,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-SAMPLING_RATE = 128  # Hz
+SAMPLING_RATE = 128
 SEED = 42
 FOLDS = 5
 BANDS = {"delta": (1, 4), "theta": (4, 8), "alpha": (8, 13), "beta": (13, 30), "gamma": (30, 45)}
@@ -34,14 +27,12 @@ def feature_names(channels):
 
 
 def extract_features(X):
-    """(windows, channels, samples) -> (windows, channels * 15)."""
     freqs, psd = welch(X, fs=SAMPLING_RATE, nperseg=2 * SAMPLING_RATE, axis=-1)
     power = np.stack([psd[..., (freqs >= low) & (freqs < high)].sum(axis=-1)
                       for low, high in BANDS.values()], axis=-1)
     log_power = np.log10(power + 1e-12)
     relative = power / (power.sum(axis=-1, keepdims=True) + 1e-12)
 
-    # Hjorth parameters describe how fast and how irregular the signal is
     first = np.diff(X, axis=-1)
     second = np.diff(first, axis=-1)
     mobility = np.sqrt(first.var(axis=-1) / (X.var(axis=-1) + 1e-12))
@@ -54,13 +45,11 @@ def extract_features(X):
 
 
 def participant_folds(y, participants, folds=FOLDS, seed=SEED):
-    """Yield (train rows, test rows); a participant is never on both sides."""
     splitter = StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=seed)
     yield from splitter.split(np.zeros(len(y)), y, participants)
 
 
 def prepare_fold(X, y, train, test, k=None):
-    """Fit scaling (and optionally selection of k features) on training rows only."""
     steps = [("scale", StandardScaler())]
     if k is not None:
         steps.append(("select", SelectKBest(f_classif, k=k)))

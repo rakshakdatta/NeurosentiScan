@@ -38,8 +38,8 @@ def relative_band_power(signal):
     return freqs, psd, shares
 
 
-def analyse(source):
-    folder, key = SOURCES[source]
+def analyse(source, location=None):
+    folder, key = location or SOURCES[source]
     recordings, bands, spectra = [], [], []
     for path in sorted(Path(folder).glob("*.mat")):
         label, subject = parse_filename(path.name)
@@ -66,7 +66,7 @@ def compare_classes(bands):
     """Average each participant first, so one person counts once in the test."""
     per_person = bands.groupby(["source", "subject", "label"])[list(BANDS)].mean()
     rows = []
-    for source in SOURCES:
+    for source in bands["source"].unique():
         relaxed = per_person.loc[source].xs(0, level="label")
         stress = per_person.loc[source].xs(1, level="label")
         for band in BANDS:

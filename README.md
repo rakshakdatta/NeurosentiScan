@@ -1,107 +1,197 @@
 # NeuroSentiScan
 
-A reproducible benchmark for three-class EEG emotion classification. The project compares scikit-learn, XGBoost, and TensorFlow/Keras models on the same held-out sample rows and uses SHAP to explain a fitted EEG Random Forest.
+EEG-based stress detection with classical machine learning and deep learning, tested on people the models have never seen.
 
-## Models and experiment design
+The project is a study of how testing choices change EEG results. It covers signal analysis, cleaning, windowing, feature extraction, 16 models, ensembles, statistical tests and explanations with SHAP and LIME. A second, older benchmark classifies emotions from a public feature table.
+
+A paper based on this work has been submitted to *Signal, Image and Video Processing* (Springer). It has not been peer reviewed or published yet.
+
+## Key findings
+
+- On unseen people, the majority vote of the deep networks reached a macro F1 of **0.625** and Logistic Regression **0.618**, against 0.429 for always answering "stress".
+- With class weights, SVM reached **0.643**. Deep learning showed no advantage.
+- Most models were **less accurate** than always answering "stress" (75%), because three out of four windows are stress.
+- Shuffling windows instead of holding out whole people raised classical model scores by up to 0.09.
+- Forehead features were influential, so eye or muscle activity may be part of what the models use.
+- The emotion benchmark reaches 99.30% accuracy, but it comes from two people with overlapping windows, so it says little about new people.
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    A[SAM 40 recordings] --> B[Analysis]
+    B --> C[Cleaning]
+    C --> D[4 s windows]
+    D --> E[480 features]
+    E --> F[9 classical models]
+    D --> G[Deep networks]
+    E --> G
+    F --> H[Unseen-participant tests]
+    G --> H
+    H --> I[Ensembles, statistics, SHAP and LIME]
+```
+
+## Datasets
+
+| | SAM 40 (main study) | Emotion table (second benchmark) |
+| --- | --- | --- |
+| Source | [figshare](https://doi.org/10.6084/m9.figshare.14562090.v1) | [Kaggle](https://www.kaggle.com/datasets/birdy654/eeg-brainwave-dataset-feeling-emotions) |
+| People | 40 | 2 |
+| Data | 480 recordings, 32 channels, 128 Hz | 2,132 rows, 2,548 features |
+| Classes | Relaxed, stress | Negative, neutral, positive |
+| Test method | Whole participants held out | Rows held out |
+
+For SAM 40, relaxation trials are labelled *relaxed*, and the Stroop, arithmetic and mirror image trials are labelled *stress*. The labels describe the task, not a measured stress level.
+
+The data files are not included in this repository. Download them from their sources and follow their terms.
+
+## Method
+
+1. **Analysis:** signal quality, band power, and a relaxed against stress comparison.
+2. **Cleaning:** 1 to 45 Hz zero-phase Butterworth filter, bad channel replacement and spike interpolation. Eye and muscle artefacts are not removed.
+3. **Windowing:** non-overlapping 4-second windows, 2,880 in total (720 relaxed, 2,160 stress).
+4. **Features:** band power, standard deviation, skewness, kurtosis and Hjorth parameters, 15 per channel and 480 per window.
+5. **Testing:** five folds with whole participants held out. A shuffled split is run for comparison.
+6. **Statistics:** Wilcoxon signed-rank tests across the 40 participants with Holm correction.
+
+## Models
 
 | Family | Models |
 | --- | --- |
-| Baseline | Most-frequent class |
-| Classical machine learning | Logistic Regression, SVM, KNN, Gaussian Naive Bayes, Decision Tree, Random Forest, XGBoost |
-| Feature-selection ablation | Random Forest with the top 100 features selected using the training labels |
-| Deep learning | 1D CNN, LSTM, CNN-LSTM, BiLSTM, and an EEGNet-inspired convolutional model |
-| Ensemble | Majority vote across the evaluated classifiers, excluding the baseline |
+| Baseline | Most frequent class |
+| Classical | Logistic Regression, SVM, KNN, Naive Bayes, Decision Tree, Random Forest, Random Forest (top 100), XGBoost, LightGBM |
+| Deep learning | MLP, 1D CNN, LSTM, BiLSTM, CNN-LSTM, EEGNet, Transformer |
+| Ensemble | Majority vote of classical, deep and all models |
 
-### Reproducible evaluation
-
-1. **Identify the input and split it once.** The benchmark records the input CSV's SHA-256 checksum, software versions, and random seed (42). The checked-in run uses a stratified 60/20/20 split by row. The splitter keeps exact duplicate feature rows together if they occur. The split manifest records each original row index and its partition, so a rerun can be checked against the published assignment.
-2. **Fit on training rows.** Models, scalers, and supervised feature selectors learn from the training rows. The same fitted transformations are applied to validation and test data. This prevents those rows from influencing scaling or feature selection.
-3. **Use validation for early stopping.** Neural models use validation loss to decide when to stop and restore their best weights. The test rows are reserved for scoring the fitted models.
-4. **Compare predictions for the same samples.** Every model predicts the same test rows. The run writes one prediction table keyed by row index. The ensemble votes across those aligned predictions with a fixed class-order tie break. Paired comparisons use the same rows, with McNemar's test and Holm adjustment.
-
-Accuracy is the fraction of correct predictions. Macro F1 averages the F1 scores of the three classes with equal weight. Reproducibility here covers the data, split, training procedure, and metrics. Exact neural scores can vary by software or hardware environment.
-
-The neural models reshape the 2,548 engineered features into a 49 × 52 grid. The grid is a model input convention. Its axes do not represent verified EEG channels or time steps.
-
-## Benchmark results
-
-The checked-in run used 1,278 training rows, 427 validation rows, and 427 test rows. All scores below are from the same stratified **row-level** test partition.
+## Results on SAM 40 (unseen participants)
 
 | Model | Accuracy | Macro F1 |
 | --- | ---: | ---: |
-| XGBoost | 99.30% | 0.9930 |
-| Random Forest | 98.36% | 0.9836 |
-| Majority vote | 97.42% | 0.9741 |
-| Logistic Regression | 96.02% | 0.9600 |
-| BiLSTM | 96.02% | 0.9600 |
-| EEGNet-inspired CNN | 96.02% | 0.9600 |
-| Random Forest (top 100) | 96.02% | 0.9599 |
-| Decision Tree | 95.78% | 0.9577 |
-| CNN-LSTM | 95.55% | 0.9554 |
-| LSTM | 95.08% | 0.9504 |
-| SVM | 94.38% | 0.9433 |
-| 1D CNN | 93.68% | 0.9366 |
-| KNN | 93.44% | 0.9336 |
-| Gaussian Naive Bayes | 43.09% | 0.3255 |
-| Most-frequent baseline | 33.49% | 0.1673 |
+| SVM with class weights | 70.31% | 0.643 |
+| Majority vote, deep models | 71.88% | 0.625 |
+| LightGBM with class weights | 73.72% | 0.620 |
+| Logistic Regression | 71.67% | 0.618 |
+| CNN-LSTM | 73.09% | 0.608 |
+| Naive Bayes | 67.36% | 0.603 |
+| XGBoost | 73.85% | 0.602 |
+| MLP | 64.34% | 0.601 |
+| BiLSTM | 68.65% | 0.594 |
+| 1D CNN | 63.16% | 0.589 |
+| EEGNet | 72.85% | 0.587 |
+| LightGBM | 74.41% | 0.582 |
+| LSTM | 68.26% | 0.580 |
+| Transformer | 62.40% | 0.564 |
+| Decision Tree | 64.62% | 0.554 |
+| SVM | 75.17% | 0.551 |
+| Random Forest (top 100) | 73.68% | 0.548 |
+| Random Forest | 75.03% | 0.547 |
+| KNN | 72.43% | 0.524 |
+| Baseline | 75.00% | 0.429 |
 
-![Macro F1 comparison across every benchmark model](benchmark-results/benchmark.png)
+Macro F1 gives both classes equal weight, so it is the better column to compare. Class-weighted runs were added after the main comparison. Deep models were trained with one random seed and no model was tuned.
 
-[Run configuration](benchmark-results/run.json) · [Split manifest](benchmark-results/split.csv) · [Per-class reports](benchmark-results/reports.json) · [Paired comparisons](benchmark-results/paired_comparisons.csv)
+![Random split against unseen participants for the classical models](analysis/sam40_ml/random_vs_participant.png)
 
-## Explainable AI
+### Explanations
 
-| Method | What it explains | Project output |
-| --- | --- | --- |
-| **SHAP** | Which EEG features contributed most to the fitted Random Forest's class predictions across a sample of test rows | Current benchmark. [SHAP feature rankings](benchmark-results/shap_importance.csv) |
-| **LIME** | Which features locally supported or opposed a single prediction, using an approximation around that example | Earlier EEG experiments with saved SVM, Random Forest, KNN, Naive Bayes, Logistic Regression, and Decision Tree models. [LIME script](scripts/explainability.py) |
-| **Model-native importance** | How fitted models ranked features using tree importance or absolute linear coefficients | Earlier EEG dashboard. The two measures have different meanings and are best read within each model. [Dashboard script](scripts/feature_importance_dashboard.py) |
+![SHAP summary for XGBoost](paper/results/shap_summary.png)
 
-### SHAP for the current EEG benchmark
+Gamma power at the forehead electrode Fp2 had the largest SHAP effect. LIME and SHAP shared only 36% of their top ten features over eight test windows, so single explanations should be read with care.
 
-![Top SHAP attributions for the fitted EEG Random Forest](benchmark-results/shap_eeg.png)
+## Results on the emotion table (held-out rows)
 
-The benchmark fits the full-feature Random Forest on the training partition, then runs TreeSHAP on a fixed sample of 64 test rows. The figure averages the **absolute** attribution across rows and classes. A longer bar means a larger typical contribution to the model's output. To answer whether a feature pushed a particular prediction toward a class, inspect the signed values for that row and class. These attributions describe the fitted model.
+| Model | Accuracy | Macro F1 |
+| --- | ---: | ---: |
+| XGBoost | 99.30% | 0.993 |
+| Random Forest | 98.36% | 0.984 |
+| Majority vote | 97.42% | 0.974 |
+| Logistic Regression | 96.02% | 0.960 |
+| BiLSTM | 96.02% | 0.960 |
+| EEGNet-inspired CNN | 96.02% | 0.960 |
+| Random Forest (top 100) | 96.02% | 0.960 |
+| Decision Tree | 95.78% | 0.958 |
+| CNN-LSTM | 95.55% | 0.955 |
+| LSTM | 95.08% | 0.950 |
+| SVM | 94.38% | 0.943 |
+| 1D CNN | 93.68% | 0.937 |
+| KNN | 93.44% | 0.934 |
+| Naive Bayes | 43.09% | 0.326 |
+| Baseline | 33.49% | 0.167 |
 
-### LIME and the earlier explanation outputs
+The authors of this dataset recorded two people and computed features over one-second windows starting every half second. A row-level split puts both people and neighbouring windows on both sides, so these scores are optimistic. Details: [run configuration](benchmark-results/run.json), [split](benchmark-results/split.csv), [per-class reports](benchmark-results/reports.json), [paired comparisons](benchmark-results/paired_comparisons.csv).
 
-The earlier LIME script loads saved EEG models and their scalers, explains individual predictions, and exports HTML and PNG examples. Those explanations used the earlier workflow and were not regenerated on the current held-out split. The original Iris SHAP demo also remains available as an exploratory script. [Iris SHAP demo](scripts/explainability_SHAP.py)
+## How to run
 
-![Historical LIME bar chart showing positive and negative feature contributions for the neutral class](docs/report-figures/lime-svm.png)
-
-*Original report, Figure 6. This SVM example explains one prediction for the neutral class. Positive and negative bars show how features support or oppose that class in the local approximation.*
-
-### Exploratory EEG feature visualization
-
-<details>
-<summary>PCA view from the original report</summary>
-
-![Two-dimensional PCA scatterplot of EEG features colored by class](docs/report-figures/eeg-pca.png)
-
-*Original report, Figure 7 (PCA panel). The scatterplot describes the feature distribution. The benchmark table above reports held-out model performance.*
-
-</details>
-
-## Dataset and attribution
-
-The local CSV used for the benchmark matches the Kaggle download of Jordan J. Bird’s [EEG Brainwave Dataset: Feeling Emotions](https://www.kaggle.com/datasets/birdy654/eeg-brainwave-dataset-feeling-emotions/data) byte for byte. It contains 2,132 rows and 2,548 features, with 708 negative, 716 neutral, and 708 positive labels. Feature extraction is credited to the original authors.
-
-- **Research citation.** Jordan J. Bird, Anikó Ekárt, Christopher D. Buckingham, and Diego R. Faria, *Mental Emotional Sentiment Classification with an EEG-based Brain-machine Interface*, DISP 2019. [Paper](https://jordanjamesbird.com/publications/Mental-Emotional-Sentiment-Classification-with-an-EEG-based-Brain-machine-Interface.pdf)
-- **Data rights.** Kaggle lists the data files as © Original Authors. Download the dataset from the source and follow its terms. This repository publishes aggregate results and the code to reproduce them.
-- **Evaluation limits.** The distributed CSV contains no verified participant or session IDs. Row-level partitions can contain recordings from shared participants or sessions. These scores provide no estimate of performance on new people. Paired tests are descriptive for this split because dependence between rows cannot be ruled out. With a dataset that has reliable participant IDs and enough groups, pass `--group-column participant_id` to keep participants in separate partitions.
-
-## Reproduce the benchmark
-
-Use Python 3.12 in a virtual environment and run from the repository root. On Windows, create the environment under a short path if TensorFlow installation hits a filename-length error. Download `emotions.csv` from the Kaggle dataset page. In the original local project, use `data/datasets/eeg_data.csv` as the input path instead.
+Use Python 3.12 and run every command from the repository root.
 
 ```bash
 python -m pip install -r requirements-benchmark.txt
-python scripts/benchmark.py path/to/emotions.csv --output runs/eeg --shap --save-models
 python -m unittest discover -s tests
 ```
 
-The output includes the split manifest, data checksum, dependency versions, per-row predictions, per-class reports, paired comparisons, and figures. With `--save-models`, the CLI saves the fitted estimators and the neural scaler under the run directory. The class order is `NEGATIVE`, `NEUTRAL`, `POSITIVE`. For a smaller run, pass `--models dummy random_forest cnn --epochs 2`.
+### SAM 40 study
 
-GitHub Actions runs the tests and exercises a smaller pipeline on synthetic data. The previous notebooks, MATLAB experiments, and historical reports document earlier exploration. Those workflows use different data and splits. The historical scores are superseded by the shared-split benchmark above.
+Download SAM 40 and arrange the files like this:
 
-Project materials are for academic and non-commercial use, as documented in the original project.
+```text
+data/
+  Coordinates.locs
+  raw_data/
+  filtered_data/
+```
+
+Then run the steps in order:
+
+```bash
+python scripts/analyze_sam40.py
+python scripts/clean_sam40.py
+python scripts/window_sam40.py
+python scripts/features_sam40.py
+python scripts/train_sam40_ml.py
+python scripts/train_sam40_dl.py
+python scripts/ensemble_sam40.py
+python scripts/explain_sam40.py
+python paper/experiments.py
+python paper/review_checks.py
+python paper/springer_figures.py
+```
+
+The last step draws the paper figures and also needs the emotion table saved as `data/datasets/eeg_data.csv`.
+
+Deep learning is the slowest step. Add `--trial` to `train_sam40_dl.py` to time one fold per model first.
+
+### Emotion benchmark
+
+```bash
+python scripts/benchmark.py path/to/emotions.csv --output runs/eeg --shap --save-models
+```
+
+For a quick run, add `--models dummy random_forest cnn --epochs 2`.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `scripts/` | Pipeline and benchmark code |
+| `tests/` | Unit tests, also run by GitHub Actions |
+| `analysis/` | SAM 40 reports, metrics and figures |
+| `benchmark-results/` | Emotion benchmark results |
+| `paper/` | Extra experiments and their results |
+| `notebooks/`, `outputs/` | Earlier exploration |
+
+Scripts and notebooks outside the two pipelines above belong to the earlier version of the project. Their scores use different data and splits and are replaced by the results here.
+
+## Limitations
+
+- Labels follow the task, not self-reported stress.
+- Only 40 people in the main study.
+- Eye and muscle artefacts are not removed.
+- No hyperparameter tuning, and one random seed per network.
+- This is a research project. It is not a medical or diagnostic tool.
+
+## References
+
+- Ghosh, R. et al. *SAM 40: Dataset of 40 subject EEG recordings to monitor the induced-stress while performing Stroop color-word test, arithmetic task, and mirror image recognition task.* Data in Brief, 2022. [DOI](https://doi.org/10.1016/j.dib.2021.107772)
+- Bird, J. J., Ekart, A., Buckingham, C. D. and Faria, D. R. *Mental Emotional Sentiment Classification with an EEG-based Brain-machine Interface.* DISP, 2019. [Paper](https://jordanjamesbird.com/publications/Mental-Emotional-Sentiment-Classification-with-an-EEG-based-Brain-machine-Interface.pdf)
+
+Project materials are for academic and non-commercial use.
